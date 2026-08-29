@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eagle Image Recognition</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .upload-section {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="file"], input[type="text"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .result-section {
+            margin-top: 20px;
+            text-align: center;
+        }
+        .image-section {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin: 20px 0;
+        }
+        .image-container {
+            flex: 1;
+            min-width: 300px;
+            max-width: 560px;
+            border: 1px solid #ddd;
+            padding: 10px;
+            background-color: #f9f9f9;
+            text-align: center;
+        }
+        .image-container img {
+            max-width: 100%;
+            height: auto;
+        }
+        .image-label {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #555;
+        }
+        #previewSection {
+            display: none;
+        }
+        .description {
+            margin-top: 15px;
+            padding: 10px;
+            background-color: #f0f0f0;
+            border-radius: 4px;
+            text-align: left;
+            white-space: pre-wrap;
+        }
+        .error {
+            color: red;
+            margin-top: 10px;
+        }
+        .model-status {
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .model-loaded {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .model-not-loaded {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Eagle Image Recognition</h1>
+        
+            <div id="deviceStatus" style="text-align:center;margin-bottom:10px;padding:8px;border-radius:4px;background-color:#e9ecef;color:#495057;font-weight:bold;">
+                Device: {% if device == 'cuda' %}GPU ({{ device_name }}){% else %}CPU{% endif %}
+            </div>
+            <div id="modelStatus" class="model-status model-not-loaded">
+                Model not loaded. Please check console for errors.
+            </div>
+        
+        <div class="upload-section">
+            <div class="form-group">
+                <label for="image">Select Image:</label>
+                <input type="file" id="image" accept="image/*">
+            </div>
+
+            <button id="processBtn">Process Image</button>
+        </div>
+        
+        <div id="previewSection" class="result-section">
+            <h3>Selected Image</h3>
+            <div class="image-section">
+                <div class="image-container">
+                    <div class="image-label">Original</div>
+                    <img id="previewImage" src="" alt="Selected Image">
+                </div>
+            </div>
+        </div>
+
+        <div id="resultSection" class="result-section" style="display: none;">
+            <h3>Detection Result</h3>
+            <div class="image-section">
+                <div class="image-container">
+                    <div class="image-label">Original</div>
+                    <img id="originalImage" src="" alt="Original Image">
+                </div>
+                <div class="image-container">
+                    <div class="image-label">With Bounding Boxes</div>
+                    <img id="resultImage" src="" alt="Processed Image">
+                </div>
+            </div>
+            <div class="description" id="descriptionResult"></div>
+        </div>
+        
+        <div id="error" class="error"></div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const processBtn = document.getElementById('processBtn');
+            const imageInput = document.getElementById('image');
+            const previewSection = document.getElementById('previewSection');
+            const previewImage = document.getElementById('previewImage');
+            const resultSection = document.getElementById('resultSection');
+            const originalImage = document.getElementById('originalImage');
+            const resultImage = document.getElementById('resultImage');
+            const descriptionResult = document.getElementById('descriptionResult');
+            const errorDiv = document.getElementById('error');
+            const modelStatus = document.getElementById('modelStatus');
+            
+            // 检查模型加载状态和设备信息
+            fetch('/model_status')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.loaded) {
+                        const deviceInfo = data.device === 'cuda' ? `GPU (${data.device_name})` : 'CPU';
+                        modelStatus.textContent = `Model loaded successfully! (${deviceInfo})`;
+                        modelStatus.className = 'model-status model-loaded';
+                        // 同步更新 deviceStatus 显示
+                        const deviceStatus = document.getElementById('deviceStatus');
+                        deviceStatus.textContent = `Device: ${deviceInfo}`;
+                    }
+                });
+            
+            // 选择图片后立即预览
+            imageInput.addEventListener('change', function() {
+                const file = this.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        previewImage.src = e.target.result;
+                        previewSection.style.display = 'block';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            
+            processBtn.addEventListener('click', function() {
+                const file = imageInput.files[0];
+                if (!file) {
+                    showError('Please select an image');
+                    return;
+                }
+                
+                processBtn.disabled = true;
+                processBtn.textContent = 'Processing...';
+                errorDiv.textContent = '';
+                
+                const formData = new FormData();
+                formData.append('image', file);
+                
+                fetch('/process_image', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        showError(data.error);
+                    } else {
+                        originalImage.src = previewImage.src;
+                        resultImage.src = 'data:image/jpeg;base64,' + data.image;
+                        const deviceInfo = data.device || 'unknown';
+                        descriptionResult.textContent = `Device: ${deviceInfo}\n\nModel Output:\n` + data.description;
+                        resultSection.style.display = 'block';
+                        errorDiv.textContent = '';
+                    }
+                })
+                .catch(error => {
+                    showError('Error processing image: ' + error.message);
+                })
+                .finally(function() {
+                    processBtn.disabled = false;
+                    processBtn.textContent = 'Process Image';
+                });
+            });
+            
+            function showError(message) {
+                errorDiv.textContent = message;
+                resultSection.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
